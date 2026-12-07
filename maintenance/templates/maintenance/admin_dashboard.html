@@ -1,0 +1,238 @@
+
+{% extends "maintenance/base.html" %}
+
+{% block title %}Rust - Administrator Dashboard{% endblock %}
+
+{% block navigation %}
+<nav class="rust-navbar">
+    <div class="rust-navbar-brand">
+         <svg
+                class="rust-navbar-logo"
+                viewBox="0 0 120 100"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-label="Rust apartment maintenance logo">
+
+                <defs>
+                    <linearGradient
+                        id="managerRustMetal"
+                        x1="0%"
+                        y1="0%"
+                        x2="100%"
+                        y2="100%">
+
+                        <stop offset="0%" stop-color="#F0A06A"/>
+                        <stop offset="30%" stop-color="#D97744"/>
+                        <stop offset="65%" stop-color="#B7410E"/>
+                        <stop offset="100%" stop-color="#7A2709"/>
+
+                    </linearGradient>
+                </defs>
+
+                <path
+                    d="M12 88 V30 L45 12 V88"
+                    fill="none"
+                    stroke="url(#managerRustMetal)"
+                    stroke-width="7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+
+                <rect x="22" y="36" width="7" height="8" rx="1" fill="#F0A06A"/>
+                <rect x="34" y="30" width="7" height="8" rx="1" fill="#D97744"/>
+                <rect x="22" y="51" width="7" height="8" rx="1" fill="#D97744"/>
+                <rect x="34" y="45" width="7" height="8" rx="1" fill="#B7410E"/>
+                <rect x="22" y="66" width="7" height="8" rx="1" fill="#B7410E"/>
+                <rect x="34" y="60" width="7" height="8" rx="1" fill="#F0A06A"/>
+
+                <path
+                    d="M12 28 L30 18 L48 10"
+                    fill="none"
+                    stroke="url(#managerRustMetal)"
+                    stroke-width="6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+
+                <path
+                    d="
+                        M68 29
+                        C60 29 54 35 54 43
+                        C54 49 58 54 63 56
+                        L49 78
+                        C47 82 48 86 52 88
+                        C56 90 60 87 62 84
+                        L76 62
+                        C82 64 88 61 91 56
+                        C95 50 94 43 90 39
+                        L80 49
+                        L73 42
+                        L83 32
+                        C78 29 73 28 68 29
+                        Z
+                    "
+                    fill="none"
+                    stroke="url(#managerRustMetal)"
+                    stroke-width="6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+
+            </svg>
+
+        <div>
+            <div class="rust-navbar-title">Rust</div>
+            <div class="rust-navbar-subtitle">
+                Apartment Maintenance Portal
+            </div>
+        </div>
+    </div>
+
+    <div class="rust-navbar-links">
+        <a href="{% url 'dashboard' %}" class="nav-link active">
+            Dashboard
+        </a>
+
+        <a href="{% url 'admin_users' %}" class="nav-link">
+            User Management
+        </a>
+
+       <a href="{% url 'admin_verification_codes' %}" class="nav-link">
+        Verification Codes
+       </a>
+
+        <a href="{% url 'profile' %}" class="nav-link">
+            Profile
+        </a>
+
+        <form method="POST" action="{% url 'logout' %}"
+              class="logout-form">
+            {% csrf_token %}
+            <button type="submit" class="nav-link logout-link">
+                Logout
+            </button>
+        </form>
+    </div>
+</nav>
+{% endblock %}
+
+{% block content %}
+<main class="dashboard-container">
+
+    <section class="dashboard-welcome">
+        <p class="dashboard-label">SYSTEM ADMINISTRATION</p>
+
+        <h1>
+            Welcome, {{ profile.user.first_name|default:profile.user.username }}!
+        </h1>
+
+        <p class="dashboard-description">
+            Monitor Rust users, maintenance activities, and
+            system-wide operations from one central location.
+        </p>
+    </section>
+
+   
+<section class="dashboard-section">
+
+    <div class="section-heading">
+        <div>
+            <p class="dashboard-label">SYSTEM OVERVIEW</p>
+            <h2>Platform Statistics</h2>
+        </div>
+    </div>
+
+    <div class="action-grid">
+
+        <div class="action-card">
+            <div class="action-icon">👥</div>
+            <div>
+                <h3>Total Users</h3>
+                <p>{{ total_users }}</p>
+            </div>
+        </div>
+
+        <div class="action-card">
+            <div class="action-icon">🏠</div>
+            <div>
+                <h3>Tenants</h3>
+                <p>{{ total_tenants }}</p>
+            </div>
+        </div>
+
+        <div class="action-card">
+            <div class="action-icon">👔</div>
+            <div>
+                <h3>Property Managers</h3>
+                <p>{{ total_managers }}</p>
+            </div>
+        </div>
+
+        <div class="action-card">
+            <div class="action-icon">🔧</div>
+            <div>
+                <h3>Technicians</h3>
+                <p>{{ total_technicians }}</p>
+            </div>
+        </div>
+
+        <div class="action-card">
+            <div class="action-icon">📋</div>
+            <div>
+                <h3>Total Requests</h3>
+                <p>{{ total_requests }}</p>
+            </div>
+        </div>
+
+    </div>
+
+</section>
+
+<section class="dashboard-section">
+
+    <div class="section-heading">
+        <div>
+            <p class="dashboard-label">MAINTENANCE ACTIVITY</p>
+            <h2>Request Status Overview</h2>
+        </div>
+    </div>
+
+    <div class="profile-card">
+
+        <div class="profile-details">
+
+            <div class="profile-item">
+                <span class="profile-label">Pending</span>
+                <span class="profile-value">{{ pending_requests }}</span>
+            </div>
+
+            <div class="profile-item">
+                <span class="profile-label">Assigned</span>
+                <span class="profile-value">{{ assigned_requests }}</span>
+            </div>
+
+            <div class="profile-item">
+                <span class="profile-label">In Progress</span>
+                <span class="profile-value">{{ in_progress_requests }}</span>
+            </div>
+
+            <div class="profile-item">
+                <span class="profile-label">Completed</span>
+                <span class="profile-value">{{ completed_requests }}</span>
+            </div>
+
+            <div class="profile-item">
+                <span class="profile-label">Cancelled</span>
+                <span class="profile-value">{{ cancelled_requests }}</span>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+    <!-- User management and verification code actions will go here -->
+
+</main>
+{% endblock %}

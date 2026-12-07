@@ -273,3 +273,17 @@ class ChangePriorityForm(forms.ModelForm):
                 attrs={"class": "form-control"}
             ),
         }
+
+
+class VerificationCodeForm(forms.ModelForm):
+    class Meta:
+        model = RoleVerificationCode
+        fields = ["role"]
+        labels = {
+            "role": "Select User Role",
+        }
+        widgets = {
+            "role": forms.Select(
+                attrs={"class": "form-control"}
+            ),
+        }

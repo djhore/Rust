@@ -8,23 +8,27 @@ from django.views.decorators.http import require_POST
 from django.db import transaction
 import mimetypes
 from django.http import FileResponse, Http404
+import secrets
+import string
 from .forms import (
     TenantRegistrationForm,
     MaintenanceRequestForm,
     ProfileUpdateForm,
     AssignTechnicianForm,
     ChangePriorityForm,
+    VerificationCodeForm,
 )
 from .models import UserProfile, MaintenanceRequest, RoleVerificationCode
 from .decorators import (
     manager_required,
     tenant_required,
     technician_required,
+    admin_required,
 )
 from django.contrib.auth.forms import AuthenticationForm
 from django.utils import timezone
 from django.contrib.auth.models import User
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.core.cache import cache
 from django.utils.http import url_has_allowed_host_and_scheme
 
@@ -100,13 +104,13 @@ def register(request):
         {"form": form},
     )
 
+
 def user_login(request):
     if request.method != "POST":
         return render(request, "maintenance/login.html")
 
     username = request.POST.get("username", "").strip()
     password = request.POST.get("password", "")
-    role_code = request.POST.get("role_code", "").strip()
 
     # Use the username and client IP to limit repeated attempts.
     # Do not trust forwarded IP headers unless your proxy is configured.
@@ -134,7 +138,7 @@ def user_login(request):
 
         messages.error(
             request,
-            "Invalid login details or role verification code.",
+            "Invalid username or password.",
         )
         return render(request, "maintenance/login.html")
 
@@ -148,25 +152,21 @@ def user_login(request):
         )
         return render(request, "maintenance/login.html")
 
-    
-
-    verification_code = RoleVerificationCode.objects.filter(
-        code=role_code,
-        is_used=True,
-        used_by=user,
-        role=profile.role,
-    ).first()
-
-    if verification_code is None:
+    # Only a Django superuser with an admin profile can use the
+    # administrator account.
+    if profile.role == "admin" and not user.is_superuser:
         messages.error(
             request,
-             "Invalid login details or role verification code.",
+            "You are not authorised to access this account.",
         )
-        return render(
-            request,
-            "maintenance/login.html",
-        )
+        return render(request, "maintenance/login.html")
 
+    if user.is_superuser and profile.role != "admin":
+        messages.error(
+            request,
+            "This administrator account is not configured correctly.",
+        )
+        return render(request, "maintenance/login.html")
 
     # Clear the failure counter after successful authentication.
     cache.delete(attempt_key)
@@ -184,7 +184,6 @@ def user_login(request):
         return redirect(next_url)
 
     return redirect("dashboard")
-
 
 @login_required
 def profile(request):
@@ -279,8 +278,6 @@ def change_password(request):
         {"form": form},
     )
 
-
-
 @login_required
 def dashboard(request):
     try:
@@ -314,12 +311,188 @@ def dashboard(request):
             {"profile": profile},
         )
 
+    if profile.role == "admin" and request.user.is_superuser:
+        return redirect("admin_dashboard")    
+
+    if profile.role == "admin" and request.user.is_superuser:
+        return render(
+            request,
+            "maintenance/admin_dashboard.html",
+            {"profile": profile},
+        )
+
     messages.error(
         request,
         "This account has an invalid Rust role. Please contact the administrator.",
     )
     auth_logout(request)
     return redirect("login")
+
+
+
+@admin_required
+def admin_dashboard(request):
+    total_tenants = UserProfile.objects.filter(
+        role="tenant"
+    ).count()
+
+    total_managers = UserProfile.objects.filter(
+        role="manager"
+    ).count()
+
+    total_technicians = UserProfile.objects.filter(
+        role="technician"
+    ).count()
+
+    total_users = (
+        total_tenants + total_managers + total_technicians
+    )
+
+    total_requests = MaintenanceRequest.objects.count()
+
+    request_statuses = (
+        MaintenanceRequest.objects
+        .values("status")
+        .annotate(total=Count("id"))
+    )
+
+    status_counts = {
+        item["status"]: item["total"]
+        for item in request_statuses
+    }
+
+    context = {
+        "profile": UserProfile.objects.get(user=request.user),
+        "total_users": total_users,
+        "total_tenants": total_tenants,
+        "total_managers": total_managers,
+        "total_technicians": total_technicians,
+        "total_requests": total_requests,
+        "pending_requests": status_counts.get("pending", 0),
+        "assigned_requests": status_counts.get("assigned", 0),
+        "in_progress_requests": status_counts.get("in_progress", 0),
+        "completed_requests": status_counts.get("completed", 0),
+        "cancelled_requests": status_counts.get("cancelled", 0),
+    }
+
+    return render(
+        request,
+        "maintenance/admin_dashboard.html",
+        context,
+    )
+
+
+@admin_required
+def admin_users(request):
+    users = (
+        UserProfile.objects
+        .select_related("user")
+        .filter(role__in=["tenant", "manager", "technician"])
+        .order_by("role", "user__username")
+    )
+
+    search_query = request.GET.get("search", "").strip()
+    selected_role = request.GET.get("role", "").strip()
+
+    if search_query:
+        users = users.filter(
+            Q(user__username__icontains=search_query)
+            | Q(user__first_name__icontains=search_query)
+            | Q(user__last_name__icontains=search_query)
+        )
+
+    if selected_role in ["tenant", "manager", "technician"]:
+        users = users.filter(role=selected_role)
+
+    return render(
+        request,
+        "maintenance/admin_users.html",
+        {
+            "users": users,
+            "search_query": search_query,
+            "selected_role": selected_role,
+        },
+    )
+
+
+@admin_required
+def admin_verification_codes(request):
+    if request.method == "POST":
+        form = VerificationCodeForm(request.POST)
+
+        if form.is_valid():
+            code = "RUST-" + "".join(
+                secrets.choice(string.ascii_uppercase + string.digits)
+                for _ in range(10)
+            )
+
+            verification_code = form.save(commit=False)
+            verification_code.code = code
+            verification_code.issued_by = request.user
+            verification_code.save()
+
+            messages.success(
+                request,
+                f"Verification code generated successfully: {code}",
+            )
+
+            return redirect("admin_verification_codes")
+
+    else:
+        form = VerificationCodeForm()
+
+    codes = (
+        RoleVerificationCode.objects
+        .select_related("issued_by", "used_by")
+        .order_by("-created_at")
+    )
+
+    return render(
+        request,
+        "maintenance/admin_verification_codes.html",
+        {
+            "form": form,
+            "codes": codes,
+        },
+    )
+
+
+@admin_required
+@require_POST
+def admin_toggle_user_status(request, user_id):
+    profile = get_object_or_404(
+        UserProfile.objects.select_related("user"),
+        user_id=user_id,
+        role__in=["tenant", "manager", "technician"],
+    )
+
+    target_user = profile.user
+
+    # Never allow this feature to deactivate superuser accounts.
+    if target_user.is_superuser:
+        messages.error(
+            request,
+            "Administrator accounts cannot be modified here.",
+        )
+        return redirect("admin_users")
+
+    target_user.is_active = not target_user.is_active
+    target_user.save(update_fields=["is_active"])
+
+    if target_user.is_active:
+        messages.success(
+            request,
+            f"{target_user.username}'s account has been activated.",
+        )
+    else:
+        messages.success(
+            request,
+            f"{target_user.username}'s account has been deactivated.",
+        )
+
+    return redirect("admin_users")
+
+
 
 @manager_required
 def manager_requests(request):
