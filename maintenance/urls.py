@@ -5,6 +5,26 @@ urlpatterns = [
     path('register/', views.register, name='register'),
     path('login/', views.user_login, name='login'),
     path('dashboard/', views.dashboard, name='dashboard'),
+    path(
+    'admin/dashboard/',
+    views.admin_dashboard,
+    name='admin_dashboard'
+    ),
+    path(
+    'admin/users/',
+    views.admin_users,
+    name='admin_users'
+    ),
+    path(
+    'admin/users/<int:user_id>/toggle-status/',
+    views.admin_toggle_user_status,
+    name='admin_toggle_user_status'
+    ),
+    path(
+    'admin/verification-codes/',
+    views.admin_verification_codes,
+    name='admin_verification_codes'
+    ),
     path('logout/', views.user_logout, name='logout'),
     path('submit-request/', views.submit_request, name='submit_request'),
     path('my-requests/', views.my_requests, name='my_requests'),

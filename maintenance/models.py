@@ -11,6 +11,7 @@ class UserProfile(models.Model):
         ("tenant", "Tenant"),
         ("manager", "Property Manager"),
         ("technician", "Maintenance Technician"),
+        ("admin", "Administrator"),
     ]
 
     user = models.OneToOneField(
@@ -44,7 +45,6 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.get_role_display()}"
-
 class RoleVerificationCode(models.Model):
     ROLE_CHOICES = [
         ("tenant", "Tenant"),
